@@ -734,23 +734,8 @@ jobs:
           else
             DRV=drivers
           fi
-
-          # 相对路径
-          KSU_SYMLINK_REL="${DRV}/kernelsu"
-
-          # realpath -s：拿到软链接自身绝对路径，不穿透
-          KSU_SYMLINK_PATH="$(realpath -s "${KSU_SYMLINK_REL}")"
-
-          # 跟进软链接，拿到真实源码目录
-          KSU_REAL_DIR="$(dirname "$(realpath "${KSU_SYMLINK_PATH}")")"
-          KSU_DIR="${KSU_REAL_DIR}"
-
-          # 导出变量
-          echo "KSU_SYMLINK_PATH=${KSU_SYMLINK_PATH}" >> "$GITHUB_ENV"
-          echo "KSU_REAL_DIR=${KSU_REAL_DIR}" >> "$GITHUB_ENV"
-          echo "KSU_DIR=${KSU_DIR}" >> "$GITHUB_ENV"
-
-          ls -la "${KSU_SYMLINK_PATH}"
+          KSU_DIR=$(dirname "$(realpath "$DRV/kernelsu")")
+          echo "KSU_DIR=$KSU_DIR" >> "$GITHUB_ENV"
           cd "$KSU_DIR"
 
           # 如果指定了手动 hash，就切换到该提交
@@ -882,7 +867,6 @@ jobs:
          PATCH_SUSFS_GOTPLT: ${{ github.event.inputs.PATCH_SUSFS_GOTPLT }}
          PATCH_SUSFS_STUB_FIX: ${{ github.event.inputs.PATCH_SUSFS_STUB_FIX }}
         run: |
-         set -euo pipefail
          cd kernel_workspace
 
          # ===== 1. 解析 SUSFS 引用 =====
@@ -928,7 +912,6 @@ jobs:
            SUSFS_GIT_DESCRIBE=$(cd susfs4ksu && git describe --tags --always 2>/dev/null || echo "N/A")
            SUSFS_COMMIT_DATE=$(cd susfs4ksu && git log -1 --format='%ci' 2>/dev/null || echo "N/A")
            SUSFS_COMMIT_SUBJECT=$(cd susfs4ksu && git log -1 --format='%s' 2>/dev/null || echo "N/A")
-           echo "SUSFS_ON=true" >> "$GITHUB_ENV"
            # 全局递归查找 SUSFS 版本号宏定义
            SUSFS_MODULE_VERSION=$(grep -rh '^#define SUSFS_VERSION' susfs4ksu/ 2>/dev/null | head -n1 | cut -d'"' -f2 || true)
            [ -z "$SUSFS_MODULE_VERSION" ] && SUSFS_MODULE_VERSION="N/A"
@@ -957,9 +940,6 @@ jobs:
          # 3. nomount 仓库
          if [ "${{ github.event.inputs.NOMOUNT_MODE }}" = "NoMount Suite" ]; then
            git clone https://github.com/Bouteillepleine/NoMount-Suite.git --depth=1 NoMount-Suite
-           git clone --depth=1 https://github.com/Bouteillepleine/kernel_patches.git bouton_kernel_patches
-           BOUTEILLE_KERNEL_PATCHES_FOLDER="$GITHUB_WORKSPACE/kernel_workspace/bouton_kernel_patches"
-           echo "BOUTEILLE_KERNEL_PATCHES_FOLDER=$BOUTEILLE_KERNEL_PATCHES_FOLDER" >> "$GITHUB_ENV"
            NOMOUNT_COMMIT_FULL=$(cd NoMount-Suite && git rev-parse HEAD 2>/dev/null || echo "N/A")
            NOMOUNT_COMMIT_SHORT=$(cd NoMount-Suite && git rev-parse --short HEAD 2>/dev/null || echo "N/A")
            NOMOUNT_COMMIT_DATE=$(cd NoMount-Suite && git log -1 --format='%ci' 2>/dev/null || echo "N/A")
@@ -981,27 +961,8 @@ jobs:
          git clone https://git.zako.shirkneko.top:20004/shirkneko/SukiSU_Patch
 
          cd kernel_platform
-         
-         # ===== 4. NoMount Suite 补丁 前置栈 =====
-         if [[ "${{ github.event.inputs.NOMOUNT_MODE }}" == "NoMount Suite" ]]; then
-           echo "正在应用 NoMount Suite (Hookless VFS) 前置栈..."
-           cd ./common
-           COMMON_KERNEL_FOLDER="$PWD"
 
-           PRE_KSU_FOLDER="${KSU_SYMLINK_PATH}"
-           echo "DEBUG 前置栈使用KSU_FOLDER(符号链接): ${PRE_KSU_FOLDER}"
-           ls -la "${PRE_KSU_FOLDER}"
-
-           KSU_FOLDER="${PRE_KSU_FOLDER}" BOUTEILLE_KERNEL_PATCHES_FOLDER="${GITHUB_WORKSPACE}/kernel_workspace/bouton_kernel_patches" COMMON_KERNEL_FOLDER="$PWD" bash "$BOUTEILLE_KERNEL_PATCHES_FOLDER/scripts/apply_nomount_stack.sh" hookless && echo "✅ hookless 前置成功" || { echo "❌ hookless 前置失败"; exit 1; }
-           KSU_FOLDER="${PRE_KSU_FOLDER}" BOUTEILLE_KERNEL_PATCHES_FOLDER="${GITHUB_WORKSPACE}/kernel_workspace/bouton_kernel_patches" COMMON_KERNEL_FOLDER="$PWD" bash "$BOUTEILLE_KERNEL_PATCHES_FOLDER/scripts/apply_nomount_stack.sh" record-version && echo "✅ record‑version 前置成功" || { echo "❌ record‑version 前置失败"; exit 1; }
-           KSU_FOLDER="${PRE_KSU_FOLDER}" BOUTEILLE_KERNEL_PATCHES_FOLDER="${GITHUB_WORKSPACE}/kernel_workspace/bouton_kernel_patches" COMMON_KERNEL_FOLDER="$PWD" bash "$BOUTEILLE_KERNEL_PATCHES_FOLDER/scripts/apply_nomount_stack.sh" hook && echo "✅ hook 前置成功" || { echo "❌ hook 前置失败"; exit 1; }
-           KSU_FOLDER="${PRE_KSU_FOLDER}" BOUTEILLE_KERNEL_PATCHES_FOLDER="${GITHUB_WORKSPACE}/kernel_workspace/bouton_kernel_patches" COMMON_KERNEL_FOLDER="$PWD" bash "$BOUTEILLE_KERNEL_PATCHES_FOLDER/scripts/apply_nomount_stack.sh" ghost && echo "✅ ghost 前置成功" || { echo "❌ ghost 前置失败"; exit 1; }
-           KSU_FOLDER="${PRE_KSU_FOLDER}" BOUTEILLE_KERNEL_PATCHES_FOLDER="${GITHUB_WORKSPACE}/kernel_workspace/bouton_kernel_patches" COMMON_KERNEL_FOLDER="$PWD" bash "$BOUTEILLE_KERNEL_PATCHES_FOLDER/scripts/apply_nomount_stack.sh" pathhide && echo "✅ pathhide 前置成功" || { echo "❌ pathhide 前置失败"; exit 1; }
-
-           cd ..
-         fi
-
-         # ===== 5. 拷贝 SUSFS 补丁【复刻原版OnePlus CI：只要开启SUSFS一律使用susfs4ksu静态补丁】 =====
+         # ===== 4. 拷贝 SUSFS 补丁【复刻原版OnePlus CI：只要开启SUSFS一律使用susfs4ksu静态补丁】 =====
          if [ "$SUSFS_ENABLED" = "true" ]; then
            echo "🔍 === 使用外部 simonpunk/susfs4ksu 补丁（静态内联模式，对齐原版OnePlus CI） ==="
            echo "正在拉取susfs补丁..."
@@ -1027,15 +988,15 @@ jobs:
          
          if [[ "${{ github.event.inputs.ZRAM }}" == 1* ]]; then
            echo "正在拉取zram补丁"
-           cp -r ../SukiSU_Patch/other/zram/lz4k/include/linux/* ./common/include/linux/
-           cp -r ../SukiSU_Patch/other/zram/lz4k/lib/* ./common/lib/
-           cp -r ../SukiSU_Patch/other/zram/lz4k/crypto/* ./common/crypto/
-           cp -r ../SukiSU_Patch/other/zram/lz4k_oplus ./common/lib/
+           cp -r ../SukiSU_patch/other/zram/lz4k/include/linux/* ./common/include/linux/
+           cp -r ../SukiSU_patch/other/zram/lz4k/lib/* ./common/lib/
+           cp -r ../SukiSU_patch/other/zram/lz4k/crypto/* ./common/crypto/
+           cp -r ../SukiSU_patch/other/zram/lz4k_oplus ./common/lib/
          fi
 
          cd ./common
 
-         # ===== 6. 移除 GOT/PLT 检查 =====
+         # ===== 5. 移除 GOT/PLT 检查 =====
          if [[ "$PATCH_SUSFS_GOTPLT" == "true" ]]; then
            echo "⚠️ SUSFS：移除GOT/PLT链接检查补丁 手动开关开启：正在执行移除GOT/PLT检查"
            echo "正在移除强制检查 GOT/PLT 的链接参数..."
@@ -1062,49 +1023,18 @@ jobs:
            echo "fix_5.15_patch完成"
          fi  
              
-         # ===== 7. 打 SUSFS 补丁 =====
+         # ===== 6. 打 SUSFS 补丁 =====
          if [ "$SUSFS_ENABLED" = "true" ]; then
            echo "正在打susfs补丁"
            kotlin "$GITHUB_WORKSPACE/kernel_workspace/Action-Build/scripts/SusfsCompat.kts" apply "$PWD"
            kotlin "$GITHUB_WORKSPACE/kernel_workspace/Action-Build/scripts/SusfsContext.kts" "$PWD" "$PWD/50_add_susfs_in_gki-${{ env.KANDROID_VERSION }}-${{ env.KERNEL_VERSION }}.patch"
            patch -p1 < 50_add_susfs_in_gki-${{ env.KANDROID_VERSION }}-${{ env.KERNEL_VERSION }}.patch || true
+           kotlin "$GITHUB_WORKSPACE/kernel_workspace/Action-Build/scripts/SusfsCompat.kts" postfix "$PWD" || echo "::warning::SusfsCompat postfix 失败"
+           kotlin "$GITHUB_WORKSPACE/kernel_workspace/Action-Build/scripts/SusfsCompat.kts" revert "$PWD" || echo "::warning::SusfsCompat revert 失败"
            echo "susfs_patch完成"
-           # 👇 新增：SUSFS 对 KernelSU 树的配套补丁（rules.c 代际回退），必须在 seqno 之前打
-           # 缺这一步时 rules.c 停在中间态，后置 seqno 会报 fix_selinux_seqno.patch neither applies at fuzz 0
-           KSU_TREE_PATCH="$GITHUB_WORKSPACE/kernel_workspace/susfs4ksu/kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch"
-           if [ -f "$KSU_TREE_PATCH" ]; then
-             echo "🔧 应用 SUSFS 的 KernelSU 树补丁: 10_enable_susfs_for_ksu.patch"
-             if [ -d "$KSU_FOLDER/kernel/selinux" ]; then
-               ( cd "$KSU_FOLDER" && patch -p1 --forward < "$KSU_TREE_PATCH" ) \
-                 && echo "✅ KernelSU 树补丁完成" \
-                 || echo "⚠️ 部分 hunk 未落（upstream 形态会自动跳过，交由后置 seqno 自行判定）"
-             else
-               echo "⚠️ $KSU_FOLDER 下没有 kernel/selinux，跳过 KernelSU 树补丁"
-             fi
-           else
-             echo "ℹ️ 该 SUSFS 版本不带 KernelSU 树补丁，跳过"
-           fi
          fi
          source $REJ_CHECKER
          check_rejects .
-         
-         # ===== 8. NoMount Suite 补丁 后置栈 =====
-         if [[ "${{ github.event.inputs.NOMOUNT_MODE }}" == "NoMount Suite" ]]; then
-           echo "🔧 NoMount Suite 后置栈：执行被 deferred 推迟的补丁"
-           cd "${GITHUB_WORKSPACE}/kernel_workspace/kernel_platform/common"
-           COMMON_KERNEL_FOLDER="$PWD"
-           POST_KSU_FOLDER="${KSU_REAL_DIR}"
-           echo "DEBUG 后置栈使用KSU_FOLDER(真实目录): ${POST_KSU_FOLDER}"
-
-           KSU_FOLDER="${POST_KSU_FOLDER}" BOUTEILLE_KERNEL_PATCHES_FOLDER="${GITHUB_WORKSPACE}/kernel_workspace/bouton_kernel_patches" COMMON_KERNEL_FOLDER="$PWD" bash "$BOUTEILLE_KERNEL_PATCHES_FOLDER/scripts/apply_nomount_stack.sh" seqno \
-           && echo "✅ seqno 后置成功" || { echo "❌ seqno 后置失败"; exit 1; }
-
-           KSU_FOLDER="${POST_KSU_FOLDER}" BOUTEILLE_KERNEL_PATCHES_FOLDER="${GITHUB_WORKSPACE}/kernel_workspace/bouton_kernel_patches" COMMON_KERNEL_FOLDER="$PWD" bash "$BOUTEILLE_KERNEL_PATCHES_FOLDER/scripts/apply_nomount_stack.sh" postsusfs \
-           && echo "✅ postsusfs 后置成功" || { echo "❌ postsusfs 后置失败"; exit 1; }
-
-           KSU_FOLDER="${POST_KSU_FOLDER}" BOUTEILLE_KERNEL_PATCHES_FOLDER="${GITHUB_WORKSPACE}/kernel_workspace/bouton_kernel_patches" COMMON_KERNEL_FOLDER="$PWD" bash "$BOUTEILLE_KERNEL_PATCHES_FOLDER/scripts/apply_nomount_stack.sh" verify \
-           && echo "✅ verify 后置校验成功" || { echo "❌ verify 后置校验失败"; exit 1; }
-         fi
          
          echo "========================================"
          echo "        NoMount 选择结果提示        "
@@ -1123,7 +1053,33 @@ jobs:
          esac
          echo "========================================"
                   
-         # ===== 9. 应用 NoMount 补丁 =====
+         # ===== 7. 应用 NoMount Suite 补丁 =====
+         if [ "$MODE" = "NoMount Suite" ]; then
+           echo "正在应用 NoMount Suite (Hookless VFS) 补丁..."
+           NOMOUNT_DIR="$GITHUB_WORKSPACE/kernel_workspace/NoMount-Suite"
+           NOMOUNT_PATCH="$NOMOUNT_DIR/hookless/patches/nomount_kernel_integration.patch"
+
+           if [ -f "$NOMOUNT_PATCH" ]; then
+             echo "✅ 找到补丁文件，开始应用..."
+             patch -p1 --fuzz=3 < "$NOMOUNT_PATCH" || echo "⚠️ NoMount 补丁应用出现冲突，尝试继续..."
+           else
+             echo "::error::未找到指定的 NoMount 补丁文件，请检查路径！"
+             exit 1
+           fi
+
+           if [ -d "$NOMOUNT_DIR/hookless/src" ]; then
+             echo "正在复制 NoMount 核心源码 (nomount.c / nomount.h)..."
+             cp "$NOMOUNT_DIR/hookless/src"/*.c ./fs/ 2>/dev/null || true
+             cp "$NOMOUNT_DIR/hookless/src"/*.h ./fs/ 2>/dev/null || true
+           else
+             echo "⚠️ 未找到 hookless/src 目录，尝试全盘搜索 nomount.c ..."
+             find "$NOMOUNT_DIR" -name "nomount.c" -exec cp {} ./fs/ \;
+             find "$NOMOUNT_DIR" -name "nomount.h" -exec cp {} ./fs/ \;
+           fi
+           echo "NoMount 补丁及源码处理完成！"
+         fi
+        
+         # ===== 8. 应用 NoMount 补丁 =====
          if [ "$MODE" = "NoMount" ]; then
            echo "正在应用 NoMount 补丁..."
            set -euo pipefail
@@ -1182,6 +1138,53 @@ jobs:
 
            echo "::endgroup::"
          fi
+        
+         # ===== 9. 智能体检与自动修复 SELinux 探针 =====
+         if [ "${{ github.event.inputs.NOMOUNT_MODE }}" = "NoMount Suite" ] && [ "$SUSFS_ENABLED" = "true" ]; then
+           echo "🩺 开始第一轮体检：检查 SELinux 探针兼容性..."
+  
+           check_probe() {
+             if grep -q "nomount\|selinux_hide" security/selinux/hooks.c 2>/dev/null; then
+               return 0
+             else
+               return 1
+             fi
+            }
+
+            if check_probe; then
+              echo "✅ 体检通过：SUSFS 和 NoMount 探针共存正常，无需修复。"
+            else
+              echo "⚠️ 体检异常：SUSFS 覆盖了 NoMount 的 SELinux 探针！"
+              echo "🔧 开始尝试自动修复..."
+    
+              NOMOUNT_PATCH="$GITHUB_WORKSPACE/kernel_workspace/NoMount-Suite/hookless/patches/nomount_kernel_integration.patch"
+    
+              if [ -f "$NOMOUNT_PATCH" ]; then
+                 awk '/^diff --git a\/security\/selinux/{flag=1} /^diff --git/ && !/security\/selinux/{flag=0} flag' "$NOMOUNT_PATCH" > /tmp/selinux_fix.patch
+       
+                 if [ -s /tmp/selinux_fix.patch ]; then
+                    if patch -p1 --forward < /tmp/selinux_fix.patch > /tmp/patch_selinux.log 2>&1; then
+                      echo "✅ 修复补丁应用成功。"
+                    else
+                      echo "⚠️ 修复补丁应用失败，日志如下："
+                      cat /tmp/patch_selinux.log
+                    fi
+                  else
+                    echo "⚠️ 提取补丁失败：未找到 security/selinux 相关代码。"
+                  fi
+                else
+                  echo "::error::❌ 找不到 NoMount 原始补丁文件: $NOMOUNT_PATCH"
+                fi
+    
+                echo "🩺 开始第二轮复检..."
+                if check_probe; then
+                  echo "🎉 修复成功！开始编译！"
+                else
+                  echo "::error::❌ 致命错误：修复失败，探针依然缺失！强制中断编译。"
+                  exit 1
+                fi
+              fi
+            fi
              
          # ===== 10. 修复 SukiSU Nova 接口并收尾 =====
          echo "=================================================="
