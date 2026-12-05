@@ -701,6 +701,9 @@ jobs:
           
       - name: Fetch Build Dependencies
         shell: bash
+        env:
+          NOMOUNT_MODE: ${{ github.event.inputs.NOMOUNT_MODE }}
+          PATCHES_REF: ${{ inputs.patches_ref }}
         run: |
           echo "::group::Fetch dependencies"
           set -euo pipefail
@@ -737,12 +740,11 @@ jobs:
           }
           
           cd "$GITHUB_WORKSPACE/kernel_workspace"
-          _pref="${{ inputs.patches_ref:-main }}"
+          _pref="${PATCHES_REF:-main}"
           retry_clone "https://github.com/Bouteillepleine/kernel_patches.git" "${_pref}" "1" "bouton_kernel_patches"
           echo "kernel_patches ref: ${_pref}"
 
-          # 直接读取你工作流三选项下拉输入
-          NOMOUNT_MODE="${{ github.event.inputs.NOMOUNT_MODE }}"
+          # 现在纯 bash 变量，没有 ${{ }} 在 run 内部
           echo "NOMOUNT_MODE=${NOMOUNT_MODE}" >> "$GITHUB_ENV"
           echo "BOUTEILLE_KERNEL_PATCHES_FOLDER=$GITHUB_WORKSPACE/kernel_workspace/bouton_kernel_patches" >> "$GITHUB_ENV"
           echo "BOUTEILLE_BBR3_PATCHES_FOLDER=$GITHUB_WORKSPACE/kernel_workspace/bouton_kernel_patches/common/bbrv3" >> "$GITHUB_ENV"
