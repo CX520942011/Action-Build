@@ -744,7 +744,6 @@ jobs:
           retry_clone "https://github.com/Bouteillepleine/kernel_patches.git" "${_pref}" "1" "bouton_kernel_patches"
           echo "kernel_patches ref: ${_pref}"
 
-          # 现在纯 bash 变量，没有 ${{ }} 在 run 内部
           echo "NOMOUNT_MODE=${NOMOUNT_MODE}" >> "$GITHUB_ENV"
           echo "BOUTEILLE_KERNEL_PATCHES_FOLDER=$GITHUB_WORKSPACE/kernel_workspace/bouton_kernel_patches" >> "$GITHUB_ENV"
           echo "BOUTEILLE_BBR3_PATCHES_FOLDER=$GITHUB_WORKSPACE/kernel_workspace/bouton_kernel_patches/common/bbrv3" >> "$GITHUB_ENV"
