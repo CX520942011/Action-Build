@@ -1021,9 +1021,7 @@ jobs:
            kotlin "$GITHUB_WORKSPACE/kernel_workspace/Action-Build/scripts/SusfsCompat.kts" revert "$PWD" || echo "::warning::SusfsCompat revert 失败"
            echo "susfs_patch完成"
          fi
-         source $REJ_CHECKER
-         check_rejects .
-         
+          
          echo "========================================"
          echo "        NoMount 选择结果提示        "
          echo "========================================"
@@ -1240,6 +1238,8 @@ jobs:
            echo "🚀 【最新特性模式】将跳过屏蔽，完美保留所有新特性。"
          fi
          echo "=================================================="
+         source $REJ_CHECKER
+         check_rejects .
          
       # OGKI转换GKI，无需修改 dtbo 开机
       - name: Apply Convert HMBIRD_OGKI to HMBIRD_GKI
