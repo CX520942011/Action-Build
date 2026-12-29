@@ -1033,9 +1033,7 @@ jobs:
            kotlin "$GITHUB_WORKSPACE/kernel_workspace/Action-Build/scripts/SusfsCompat.kts" revert "$PWD" || echo "::warning::SusfsCompat revert 失败"
            echo "susfs_patch完成"
          fi
-         source $REJ_CHECKER
-         check_rejects .
-         
+        
          echo "========================================"
          echo "        NoMount 选择结果提示        "
          echo "========================================"
@@ -1250,6 +1248,8 @@ jobs:
            echo "⏭️ SUSFS：接口stub占位修复补丁 手动开关关闭，跳过屏蔽修复"
          fi
          echo "=================================================="
+         source $REJ_CHECKER
+         check_rejects .
          
       # OGKI转换GKI，无需修改 dtbo 开机
       - name: Apply Convert HMBIRD_OGKI to HMBIRD_GKI
